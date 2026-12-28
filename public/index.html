@@ -982,12 +982,22 @@
 
     const DEFAULT_EVENTS_LIST = [
       {
+        id: 64952,
+        sku: "RE-V5RC-26-4952",
+        name: "Sunshine Showdown Signature Event (Orlando FL)",
+        short_name: "Sunshine Showdown",
+        date: "Dec 27–29, 2026",
+        status: "active",
+        location: "Orlando, FL",
+        source: "robotevents"
+      },
+      {
         id: 645,
         sku: "ACH20266718",
         name: "Space City Achieve HS Signature Event (Houston TX)",
         short_name: "Space City Achieve",
         date: "Nov 23–24, 2026",
-        status: "active",
+        status: "completed",
         location: "Houston, TX",
         source: "recfevents",
         url: "https://recfevents.org/Events/Details/645"
@@ -999,7 +1009,8 @@
         short_name: "Texan Standoff",
         date: "Nov 7, 2026",
         status: "completed",
-        location: "Houston, TX"
+        location: "Houston, TX",
+        source: "robotevents"
       },
       {
         id: 61615,
@@ -1008,16 +1019,8 @@
         short_name: "Halloween Madness",
         date: "Oct 24, 2026",
         status: "completed",
-        location: "Houston, TX"
-      },
-      {
-        id: 64952,
-        sku: "RE-V5RC-26-4952",
-        name: "Sunshine Showdown Signature Event (Orlando FL)",
-        short_name: "Sunshine Showdown",
-        date: "Dec 27–29, 2026",
-        status: "upcoming",
-        location: "Orlando, FL"
+        location: "Houston, TX",
+        source: "robotevents"
       },
       {
         id: 64639,
@@ -1026,13 +1029,14 @@
         short_name: "Moody Mania",
         date: "Jan 2, 2027",
         status: "upcoming",
-        location: "Galveston, TX"
+        location: "Galveston, TX",
+        source: "robotevents"
       }
     ];
 
     // State
     const urlEventParam = new URLSearchParams(window.location.search).get("event");
-    const initialEventId = Number(urlEventParam || localStorage.getItem("vex_current_event_id") || 645);
+    const initialEventId = Number(urlEventParam || localStorage.getItem("vex_current_event_id") || 64952);
 
     const urlTeamParam = new URLSearchParams(window.location.search).get("team");
     const savedFocusTeam = (localStorage.getItem("vex_focus_team") || "").toUpperCase();

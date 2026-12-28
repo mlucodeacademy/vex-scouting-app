@@ -5,7 +5,13 @@ Runs locally or as a scheduled background cron/action.
 Pulls live matches, scores, and rankings from events.vex.com API and pushes to Firebase RTDB.
 Token is kept secure in this environment and NEVER exposed to client browsers.
 """
-import sys, json, os, urllib.request, datetime, zoneinfo
+import sys, json, os, ssl, urllib.request, datetime, zoneinfo
+
+try:
+    import certifi
+    SSL_CTX = ssl.create_default_context(cafile=certifi.where())
+except Exception:
+    SSL_CTX = ssl.create_default_context()
 
 # US State / Region to Timezone mapping
 US_REGION_TZ = {
@@ -47,13 +53,27 @@ def load_token():
 
 TOKEN = load_token()
 RTDB_URL = "https://my-project-1524591195518-default-rtdb.firebaseio.com/vex_33111c"
-EVENT_ID = 65031 # Texan Standoff Nov 7, 2026
+EVENT_ID = 64952 # Sunshine Showdown Signature Event Dec 27-29, 2026
 
 def api_get(endpoint):
     url = f"https://events.vex.com/api/v2{endpoint}"
     req = urllib.request.Request(url, headers={"Authorization": f"Bearer {TOKEN}", "User-Agent": "VexScout-Sync/1.0"})
-    with urllib.request.urlopen(req) as r:
+    with urllib.request.urlopen(req, context=SSL_CTX, timeout=20) as r:
         return json.loads(r.read())
+
+def api_get_all(endpoint):
+    """Fetch all pages from a paginated RobotEvents API v2 list endpoint."""
+    items = []
+    page = 1
+    sep = "&" if "?" in endpoint else "?"
+    while True:
+        data = api_get(f"{endpoint}{sep}page={page}&per_page=100")
+        items.extend(data.get("data", []))
+        meta = data.get("meta", {})
+        if not meta.get("next_page_url") or page >= meta.get("last_page", 1):
+            break
+        page += 1
+    return items
 
 def derive_event_timezone(event_id):
     """Derive event local timezone dynamically from event location or coordinates."""
@@ -150,18 +170,17 @@ def sync(event_id=None, is_active=True):
     rankings = []
     official_rankings = []
     try:
-        rank_data = api_get(f"/events/{eid}/divisions/{div_id}/rankings?per_page=100")
-        official_rankings = sorted(rank_data.get("data", []), key=lambda r: r.get("rank", 999))
+        official_rankings = sorted(api_get_all(f"/events/{eid}/divisions/{div_id}/rankings"), key=lambda r: r.get("rank", 999))
         for r in official_rankings:
             r["is_official"] = True
         rankings = list(official_rankings)
     except Exception as e:
         print(f"[WARN] Error fetching rankings for event {eid}: {e}")
 
-    # 3. Fetch skills runs
+    # 3. Fetch skills runs (paginated)
     live_skills = {}
     try:
-        skills_data = api_get(f"/events/{eid}/skills?per_page=100").get("data", [])
+        skills_data = api_get_all(f"/events/{eid}/skills")
         for s in skills_data:
             tnum = (s.get("team") or {}).get("name")
             if not tnum:
@@ -174,11 +193,11 @@ def sync(event_id=None, is_active=True):
     except Exception as e:
         print(f"[WARN] Error fetching skills for event {eid}: {e}")
 
-    # 4. Fetch teams list
+    # 4. Fetch teams list (paginated)
     teams_list = []
     team_profiles = {}
     try:
-        teams_data = api_get(f"/events/{eid}/teams?per_page=100").get("data", [])
+        teams_data = api_get_all(f"/events/{eid}/teams")
         teams_list = teams_data
         for t in teams_data:
             num = (t.get("number") or "").upper()
@@ -205,6 +224,7 @@ def sync(event_id=None, is_active=True):
     latest_started_num = 1
     scores_dict = {}
     live_matches = []
+    is_multi_day = str(ev_meta.get("start") or "")[:10] != str(ev_meta.get("end") or "")[:10]
 
     def fmt_match_time(iso_str):
         if not iso_str:
@@ -213,7 +233,7 @@ def sync(event_id=None, is_active=True):
             dt = datetime.datetime.fromisoformat(iso_str)
             if dt.tzinfo is not None:
                 dt = dt.astimezone(ev_tz)
-            return dt.strftime("%-I:%M %p")
+            return dt.strftime("%a %-I:%M %p") if is_multi_day else dt.strftime("%-I:%M %p")
         except Exception:
             return ""
 
@@ -336,7 +356,7 @@ def sync(event_id=None, is_active=True):
     def rtdb_put(sub_path, data):
         url = f"{RTDB_URL}/{sub_path}.json"
         req = urllib.request.Request(url, data=json.dumps(data).encode("utf-8"), headers={"Content-Type": "application/json"}, method="PUT")
-        with urllib.request.urlopen(req) as r:
+        with urllib.request.urlopen(req, context=SSL_CTX, timeout=20) as r:
             return r.status
 
     rtdb_put(f"events/{eid}/metadata", {
@@ -384,7 +404,7 @@ def sync(event_id=None, is_active=True):
         }
         data_bytes = json.dumps(event_payload).encode("utf-8")
         put_live = urllib.request.Request(f"{RTDB_URL}/live_event.json", data=data_bytes, method="PUT", headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(put_live) as r:
+        with urllib.request.urlopen(put_live, context=SSL_CTX, timeout=20) as r:
             print(f"[{eid}] Mirrored to /live_event. Status: {r.status}", flush=True)
 
 if __name__ == "__main__":
@@ -399,11 +419,11 @@ if __name__ == "__main__":
 
     def is_game_day_hours():
         now = datetime.datetime.now()
-        # Game day: Saturday, Nov 7, 2026 between 7:30 AM and 6:30 PM local time
-        if now.date() != datetime.date(2026, 11, 7):
+        # Sunshine Showdown Signature Event: Dec 27-29, 2026 (7:00 AM - 8:30 PM local time)
+        if now.date() not in (datetime.date(2026, 12, 27), datetime.date(2026, 12, 28), datetime.date(2026, 12, 29)):
             return False
         hm = (now.hour, now.minute)
-        return (7, 30) <= hm <= (18, 30)
+        return (7, 0) <= hm <= (20, 30)
 
     target_event = args.event or EVENT_ID
 
