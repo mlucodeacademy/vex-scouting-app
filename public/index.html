@@ -989,7 +989,9 @@
         date: "Dec 27–29, 2026",
         status: "active",
         location: "Orlando, FL",
-        source: "robotevents"
+        source: "robotevents",
+        url: "https://drive.google.com/file/d/1OtoOg33b1es5u7UO5l0Fldh2dEuq2dpY/view?usp=drivesdk",
+        url_label: "📄 Event Info Guide"
       },
       {
         id: 645,
@@ -1204,10 +1206,18 @@
       if (scEl) scEl.textContent = `${Object.keys(state.scouting).length} Logged`;
       const linkEl = document.getElementById("infoRobotEventsLink");
       if (linkEl) {
-        const recfUrl = ev.url || (state.metadata && state.metadata.url);
-        if (recfUrl) {
-          linkEl.href = recfUrl;
-          linkEl.textContent = "🌐 RECF Events Page";
+        const customUrl = ev.url || (state.metadata && state.metadata.url);
+        if (customUrl) {
+          linkEl.href = customUrl;
+          if (ev.url_label) {
+            linkEl.textContent = ev.url_label;
+          } else if (customUrl.includes("drive.google.com")) {
+            linkEl.textContent = "📄 Event Info Guide";
+          } else if (customUrl.includes("recfevents.org")) {
+            linkEl.textContent = "🌐 RECF Events Page";
+          } else {
+            linkEl.textContent = "🌐 Event Info";
+          }
         } else if (sku) {
           linkEl.href = `https://www.robotevents.com/robot-competitions/vex-robotics-competition/${sku}.html`;
           linkEl.textContent = "🌐 RobotEvents Page";
