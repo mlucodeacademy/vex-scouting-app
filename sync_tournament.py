@@ -149,6 +149,27 @@ def sync(event_id=None, is_active=True):
 
     divisions = ev_meta.get("divisions", [])
     div_id = divisions[0].get("id", 1) if divisions else 1
+    div_name = divisions[0].get("name", "Division 1") if divisions else "Division 1"
+
+    # Auto-detect 33111C's division if the event has multiple divisions
+    if len(divisions) > 1:
+        for d in divisions:
+            cand_id = d.get("id")
+            try:
+                r_check = api_get_all(f"/events/{eid}/divisions/{cand_id}/rankings")
+                if any((r.get("team") or {}).get("name", "").upper() == "33111C" for r in r_check):
+                    div_id = cand_id
+                    div_name = d.get("name", f"Division {cand_id}")
+                    print(f"[{eid}] Auto-selected 33111C division: {div_name} (id={div_id})", flush=True)
+                    break
+                m_check = api_get(f"/events/{eid}/divisions/{cand_id}/matches?per_page=100").get("data", [])
+                if any((t.get("team") or {}).get("name", "").upper() == "33111C" for m in m_check for a in m.get("alliances", []) for t in a.get("teams", [])):
+                    div_id = cand_id
+                    div_name = d.get("name", f"Division {cand_id}")
+                    print(f"[{eid}] Auto-selected 33111C division (from matches): {div_name} (id={div_id})", flush=True)
+                    break
+            except Exception:
+                continue
 
     # 1. Fetch all matches (Quals + Elims)
     matches = []
